@@ -1,0 +1,32 @@
+{
+  "name": "quantumshield-btc",
+  "version": "0.1.0",
+  "description": "Herramientas open source para preparar Bitcoin ante la amenaza cuántica: escáner de exposición, canario cuántico y compromisos de rescate poscuánticos.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=23.6"
+  },
+  "bin": {
+    "qshield": "src/cli.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "build:web": "esbuild web/app.ts --bundle --format=esm --minify --sourcemap --target=es2022 --outfile=web/dist/app.js",
+    "cli": "node src/cli.ts",
+    "canary": "node src/cli.ts canary"
+  },
+  "dependencies": {
+    "@noble/curves": "2.5.0",
+    "@noble/hashes": "2.5.0",
+    "@noble/post-quantum": "0.7.1",
+    "@scure/base": "2.4.0",
+    "@scure/bip39": "2.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}
