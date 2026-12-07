@@ -1,5 +1,5 @@
 # QuantumShield BTC 🛡️
-n[![CI](https://github.com/kevinroses/QuantumShield/actions/workflows/ci.yml/badge.svg)](https://github.com/kevinroses/QuantumShield/actions/workflows/ci.yml) [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/kevinroses/QuantumShield/actions/workflows/ci.yml/badge.svg)](https://github.com/kevinroses/QuantumShield/actions/workflows/ci.yml) [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-blue.svg)](LICENSE)
 
 **Preparación poscuántica para Bitcoin. Open source, sin custodia, sin servidores.**
 *Post-quantum readiness for Bitcoin. Open source, non-custodial, serverless. — [English summary below](#english-summary)*
