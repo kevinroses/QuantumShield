@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Activos de prueba sobre Bitcoin (regtest)</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Activos de prueba sobre Bitcoin</h1>
+    <p class="nota">
+      <strong>BTC es la moneda nativa</strong> de la blockchain de Bitcoin.
+      Lo que emites aquí es un <strong>activo Runes</strong> sobre esa red, en
+      <strong>regtest</strong> (cadena local de prueba, sin dinero real).
+      La red se comprueba contra el nodo antes de firmar cada operación.
+    </p>
+    <p id="estado" class="estado">Cargando estado…</p>
+  </header>
+
+  <main>
+    <section class="tarjeta" id="emitir">
+      <h2>1 · Emitir</h2>
+      <p>Ana graba un activo nuevo (Runes) con suministro entero y sin decimales.</p>
+      <label>Suministro <input id="suministro" type="number" min="1" step="1" value="1000"></label>
+      <button data-accion="emitir">Emitir activo</button>
+      <div class="resultado" id="res-emitir"></div>
+    </section>
+
+    <section class="tarjeta" id="enviar">
+      <h2>2 · Enviar</h2>
+      <p>Ana envía unidades de un activo a una dirección de Bruno.</p>
+      <label>Activo <input id="activo" type="text" placeholder="DEMO…" pattern="[A-Z]+" title="Nombre en MAYÚSCULAS"></label>
+      <label>Cantidad <input id="cantidad" type="number" min="1" step="1" value="125"></label>
+      <label>Dirección de destino <input id="destino" type="text" placeholder="bcrt1…"></label>
+      <button data-accion="preparar">Revisar antes de enviar</button>
+      <div class="resultado" id="res-enviar"></div>
+      <div id="confirmar" hidden>
+        <button class="peligro" data-accion="enviar">Confirmar envío</button>
+        <button data-accion="cancelar">Cancelar</button>
+      </div>
+    </section>
+
+    <section class="tarjeta" id="verificar">
+      <h2>3 · Verificar</h2>
+      <p>Saldos según el índice independiente de Bruno (no la palabra de Ana).</p>
+      <label>Activo <input id="activo-ver" type="text" placeholder="DEMO…" pattern="[A-Z]+"></label>
+      <button data-accion="verificar">Verificar</button>
+      <div class="resultado" id="res-verificar"></div>
+    </section>
+
+    <section class="tarjeta">
+      <h2>Dirección de Bruno (regtest)</h2>
+      <p>Copia esta dirección como destino para probar un envío.</p>
+      <button data-accion="direccion">Obtener dirección de Bruno</button>
+      <div class="resultado mono" id="res-direccion"></div>
+    </section>
+  </main>
+
+  <footer>
+    <button data-accion="parar" class="secundario">Detener entorno</button>
+    <p class="nota">Herramienta local de demostración. Sin custodia de terceros: las claves viven en tu nodo regtest.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

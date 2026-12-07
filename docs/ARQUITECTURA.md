@@ -10,6 +10,9 @@ src/
   exposure.ts          Escáner de riesgo (clasificación pura + consulta Esplora)
   canary.ts            Canario cuántico
   cli.ts               CLI qshield
+  assets/              Activos de prueba Runes en regtest (ver ACTIVOS-RUNES.md):
+                       bitcoind + dos índices ord independientes, diario idempotente,
+                       demo Ana 1000→125+875, API e interfaz locales
 web/                   Interfaz estática (esbuild empaqueta src/ para el navegador)
 test/                  node:test: vectores externos, ida y vuelta, manipulación
 ```

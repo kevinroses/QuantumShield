@@ -11,6 +11,7 @@ Una computadora cuántica suficientemente grande podría usar el algoritmo de Sh
 | 🐤 **Canario cuántico** | Alerta temprana pública basada en direcciones con clave expuesta y rangos de clave pequeños, que caerían antes que cualquier billetera real. Nadie las controla y cualquiera puede verificarlas. |
 | 📜 **Compromiso de Rescate Cuántico** | Vincula hoy tu dirección con una llave poscuántica del NIST (ML-DSA / SLH-DSA) y sella esa prueba en la blockchain de Bitcoin con OpenTimestamps. Tus BTC no se mueven. |
 | ✅ **Verificador** | Comprueba localmente cualquier compromiso. |
+| 🎟️ **Activos de prueba (Runes)** | En regtest y sin BTC real: emite un activo sobre Bitcoin, envíalo y verifica qué recibió el destinatario con índices independientes. [Detalles](docs/ACTIVOS-RUNES.md). |
 
 🌐 **Web:** https://kevinroses.github.io/QuantumShield/
 
@@ -28,6 +29,9 @@ npm run cli -- keygen          # llave poscuántica (24 palabras)
 npm run cli -- commit bc1q...  # compromiso de rescate (te pide frase y firma)
 npm run cli -- verify qrc-....json
 npm run build:web              # web en web/ (sirve la carpeta con cualquier servidor estático)
+npm run activos:tools          # activos Runes: descarga bitcoind + ord verificados (sha256)
+npm run activos:demo           # Ana emite 1000, envía 125 a Bruno, verificación independiente
+npm run activos:ui             # interfaz local: http://127.0.0.1:8790
 ```
 
 Requisitos: Node.js ≥ 23.6 (ejecuta TypeScript directamente). Sin compilación para la CLI.

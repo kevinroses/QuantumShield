@@ -15,7 +15,13 @@
     "typecheck": "tsc --noEmit",
     "build:web": "esbuild web/app.ts --bundle --format=esm --minify --sourcemap --target=es2022 --outfile=web/dist/app.js",
     "cli": "node src/cli.ts",
-    "canary": "node src/cli.ts canary"
+    "canary": "node src/cli.ts canary",
+    "activos": "node src/assets/cli.ts",
+    "activos:tools": "node src/assets/cli.ts tools",
+    "activos:estado": "node src/assets/cli.ts estado",
+    "activos:demo": "node src/assets/cli.ts demo",
+    "activos:parar": "node src/assets/cli.ts parar",
+    "activos:ui": "node src/assets/cli.ts ui"
   },
   "dependencies": {
     "@noble/curves": "2.5.0",
