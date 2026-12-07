@@ -1,3 +1,8 @@
 node_modules/
 web/dist/
 *.key.json
+# Entorno local de activos Runes: binarios descargados, cadena regtest, diario
+tools/
+.data/
+runas/.tools/
+runas/.data/

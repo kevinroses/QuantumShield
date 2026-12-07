@@ -12,12 +12,14 @@ Una computadora cuántica suficientemente grande podría usar el algoritmo de Sh
 | 📜 **Compromiso de Rescate Cuántico** | Vincula hoy tu dirección con una llave poscuántica del NIST (ML-DSA / SLH-DSA) y sella esa prueba en la blockchain de Bitcoin con OpenTimestamps. Tus BTC no se mueven. |
 | ✅ **Verificador** | Comprueba localmente cualquier compromiso. |
 
+🌐 **Web:** https://kevinroses.github.io/QuantumShield/
+
 Todo funciona en la **web** (estática, nada sale de tu navegador salvo consultas públicas) y en la **línea de comandos**.
 
 ## Empezar
 
 ```bash
-git clone <este-repo> && cd quantumshield-btc
+git clone https://github.com/kevinroses/QuantumShield.git && cd QuantumShield
 npm ci
 npm test                       # 18+ pruebas, incluidos vectores oficiales y ataques
 npm run cli -- scan bc1q...    # escáner
