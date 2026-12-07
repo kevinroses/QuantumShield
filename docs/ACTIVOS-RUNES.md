@@ -22,7 +22,7 @@ En regtest, **Ana** emite el activo `DEMO…` (1.000 unidades, sin decimales), e
 
 | Qué se afirma | Cómo lo comprueba Bruno | Fuente de verdad |
 |---|---|---|
-| La transferencia existe y está confirmada | `getrawtransaction` → `confirmations ≥ 1` | Bitcoin Core |
+| La transferencia existe y está confirmada | `getrawtransaction` → `confirmations ≥ 1` en **su propio nodo** | Bitcoin Core de Bruno (valida él mismo los bloques que recibe por P2P) |
 | Comisión de Bitcoin pagada | entradas − salidas, en sats enteros | Bitcoin Core |
 | Cuántas unidades lleva cada salida | `/output/<txid>:<n>` en **su** índice ord | Reglas de Runes aplicadas por **el índice de Bruno** |
 | La salida con 125 es suya | `getaddressinfo` → `ismine` en **su** wallet | Wallet de Bruno |
@@ -31,22 +31,39 @@ En regtest, **Ana** emite el activo `DEMO…` (1.000 unidades, sin decimales), e
 
 El saldo de la cartera de Ana según **su propio** índice se muestra sólo como dato informativo: **no forma parte de la prueba**.
 
+### Arquitectura: dos participantes, dos infraestructuras
+
+```
+ Ana (emisora)                                Bruno (receptor)
+ ┌──────────────────────────┐   P2P sólo   ┌──────────────────────────┐
+ │ bitcoind  RPC 18443      │ ◄──────────  │ bitcoind  RPC 18453      │
+ │           P2P 18444      │  127.0.0.1   │ (sin puertos entrantes)  │
+ │ wallet "ana" (firma)     │              │ wallet "bruno"           │
+ │ ord index  :8788         │              │ ord index  :8789         │
+ └──────────────────────────┘              └──────────────────────────┘
+   .data/bitcoin  .data/ord-ana              .data/bitcoin-bruno  .data/ord-bruno-nodo
+```
+
+Bruno no comparte con Ana ni el nodo, ni el índice, ni la wallet. Recibe los bloques por P2P y su propio Bitcoin Core los valida. Todo escucha sólo en `127.0.0.1`.
+
+Si el nodo de Bruno se queda aislado, **la prueba falla con un mensaje claro** y la interfaz no muestra ningún saldo ("todavía no lo sé" nunca se presenta como cero). Al reconectar, se pone al día solo. Hay una prueba de integración real para esto.
+
 > Un **txid confirmado no demuestra por sí solo el saldo de un activo.** Bitcoin Core demuestra que la transacción existe, que está confirmada y cuántos sats paga cada salida. Cuántas *unidades del activo* lleva cada salida es una interpretación del OP_RETURN (runestone) según las reglas de Runes, y eso lo calcula un índice (ord).
 
-### Evidencia real (ejecución del 2026-12-07, regtest)
+### Evidencia real (ejecución del 2026-12-07, regtest, con nodo propio de Bruno)
 
 ```
 [4/4] Prueba desde el lado de Bruno: él controla 125 y Ana conserva 875
   salida 0:    0 unidades ·          0 sats · (OP_RETURN: instrucciones del protocolo)
-  salida 1:  875 unidades ·      10000 sats · bcrt1p9y7aupxp32yv62tcm4e7umtuj83cg63e39cwepjsml8frxgfhr3q5mk5c9
-  salida 2:  125 unidades ·      10000 sats · bcrt1pga0aca3yk69z6y2cljkmc3al5cc9k48369x5p5sfcpg7nxj9axzqmt8uj8
-  salida 3:    0 unidades · 1249866451 sats · bcrt1pgmmga4997fy03q5pvfwypfxh5erzf7qkltl7g3gx2ggyujp2h34sttk2pp
+  salida 1:  875 unidades ·      10000 sats · bcrt1p8qrnuzuvvwtly7e0a0j6q3yqc33058krswxrn0d6shvh0a827t7qz4xf7g
+  salida 2:  125 unidades ·      10000 sats · bcrt1p6rtqvlgv64c79ep3qvu4d6ks29pv5yeesaam2z07nnhck4ms652qk9vwf4
+  salida 3:    0 unidades ·  624969492 sats · bcrt1plyuvj7xk35ymkly03gslx2jk7x85s8gdgtnj5u049dmn9rnqag3ssp962v
 ✓ la salida 2 (125 unidades) pertenece a la wallet de Bruno
 ✓ Ana firmó el reto aleatorio de Bruno con la dirección de la salida 1 (875 unidades); Bruno verificó la firma BIP-322 sin consultar ningún índice
 
-  activo:        DEMOAOJVCECWWU (suministro 1000, divisibilidad 0)
-  grabación:     c974df9d29c4aafeb89df875253df057c1c56137be3fb37afa3e7006647addca, 5cec4ba94f1a40123834faae50f8d4a8866d373a81ca70937178604eb62abf71
-  transferencia  f46af8675accb7528223effdb56cb2e27fa9de02ac791cb89a2ddf269d416cf9 (1 confirmación, 273 sats de comisión)
+  activo:        DEMOIEQWPWQYQC (suministro 1000, divisibilidad 0)
+  grabación:     c0736ed60e7b41f337d7934281918bd38fd89c89b517b91b45ab9d7b123cfe2a, a352a55af486caf98e4179f2ec3e33c70e2484996240926c3c7695dd605083b1
+  transferencia  7c9e4c197c0159830d522ab4214ac24412f33aa02b7002984eab1e02a8e83fb2 (1 confirmación, 273 sats de comisión)
 ```
 
 En tu máquina saldrán otros identificadores: cada ejecución crea un activo nuevo en tu propia cadena regtest. El informe completo queda en `.data/last-demo.json`.
@@ -56,21 +73,26 @@ En tu máquina saldrán otros identificadores: cada ejecución crea un activo nu
 Para no tener que confiar en nuestro código, repite la verificación a mano con los binarios oficiales. Sustituye `<TXID>` y `<RUNA>` por los de tu `.data/last-demo.json`:
 
 ```bash
-O="tools/ord/bin/ord.exe --regtest --index-runes --cookie-file=.data/bitcoin/regtest/.cookie --bitcoin-rpc-url=http://127.0.0.1:18443"
+# ord contra el nodo de BRUNO (para la firma de Ana, más abajo, se usa el de Ana)
+O="tools/ord/bin/ord.exe --regtest --index-runes --cookie-file=.data/bitcoin-bruno/regtest/.cookie --bitcoin-rpc-url=http://127.0.0.1:18453"
+OA="tools/ord/bin/ord.exe --regtest --index-runes --cookie-file=.data/bitcoin/regtest/.cookie --bitcoin-rpc-url=http://127.0.0.1:18443"
 
-# 1. Qué dice la transacción cruda (runestone decodificado desde el nodo)
+# 1. Qué dice la transacción cruda (runestone decodificado desde el nodo de Bruno)
 $O decode --txid <TXID>
 #  → "edicts": [{"amount":125,"output":2,...}]  (el resto, 875, va a la primera salida no-OP_RETURN)
 
 # 2. Qué ve el índice de Bruno en cada salida
 curl -H "Accept: application/json" http://127.0.0.1:8789/output/<TXID>:1
 curl -H "Accept: application/json" http://127.0.0.1:8789/output/<TXID>:2
+#  Si una salida ya se gastó después (p. ej. `npm test` envía más unidades), ord la muestra
+#  con "spent": true y sin runas: las unidades se movieron a otra salida. Usa una demo recién
+#  ejecutada (npm run activos:demo) para ver las dos salidas sin gastar.
 
 # 3. Ficha del activo según el índice de Bruno (premine 1000, divisibilidad 0)
 curl -H "Accept: application/json" http://127.0.0.1:8789/rune/<RUNA>
 
 # 4. Ana firma un texto que elijas tú; tú verificas la firma sin índice
-$O --data-dir=.data/ord-ana wallet --name ana --server-url=http://127.0.0.1:8788 sign --signer <DIRECCIÓN_SALIDA_1> --text "mi reto 123"
+$OA --data-dir=.data/ord-ana wallet --name ana --server-url=http://127.0.0.1:8788 sign --signer <DIRECCIÓN_SALIDA_1> --text "mi reto 123"
 tools/ord/bin/ord.exe verify --address <DIRECCIÓN_SALIDA_1> --text "mi reto 123" --witness <WITNESS>
 ```
 
@@ -80,7 +102,7 @@ tools/ord/bin/ord.exe verify --address <DIRECCIÓN_SALIDA_1> --text "mi reto 123
 |---|---|---|
 | Bitcoin Core 29.5 (binario oficial) | Sí | Valida la cadena. Se descarga de bitcoincore.org y se comprueba su sha256. No se verifica la firma GPG de SHA256SUMS. |
 | ord 0.29.1 (binario oficial) | Sí | Es la implementación de referencia de Runes. Su sha256 está fijado en `config.ts`. |
-| **Un único bitcoind para los dos índices** | **Limitación** | Hoy Ana y Bruno tienen índices ord **distintos** (datos y puertos propios), pero ambos leen **el mismo** nodo bitcoind. Bruno no reutiliza el índice de Ana, pero sí su nodo. Pendiente: un nodo por participante (ver Pendiente). |
+| El nodo de Ana | No para Bruno | Bruno tiene su propio bitcoind, que valida los bloques que recibe. Ana sólo puede negarle bloques (y entonces la prueba falla con un aviso; no se inventa nada), no hacerle aceptar bloques inválidos. |
 | Nuestro código (`src/assets/`) | No para el resultado | Todo lo que afirma se puede repetir a mano con los comandos de arriba. |
 | `.data/journal.jsonl` | No para saldos | Sólo sirve para evitar duplicados. Ningún saldo sale de ahí. |
 | La red (regtest) | Comprobada | La herramienta consulta `getblockchaininfo.chain` en el nodo real **antes de cada firma**. El nodo que comprueba la guarda es exactamente el mismo con el que firma ord. |
@@ -107,6 +129,7 @@ npm test
 | Reintento del mismo envío → mismo txid, sin duplicar | Integración real |
 | Segunda demo no altera los activos de la primera | Integración real |
 | Arranque en frío: todo parado → la demo levanta el entorno y recarga las wallets | Integración real |
+| Nodo de Bruno aislado → la prueba falla con claridad; al reconectar, se recupera sola | Integración real |
 | Red equivocada: nodo **real** en signet → rechazo antes de firmar | Integración real |
 | Guarda de red con stub de bitcoind | `[MOCK]`, no cuenta como integración |
 | Diario idempotente, validadores, `btcToSats`, importes diminutos, CSRF/rebinding | Unitarias |
@@ -115,10 +138,9 @@ Las pruebas de integración se omiten (no se simulan) si faltan los binarios.
 
 ## Implementado, ejecutado y pendiente
 
-**Implementado y ejecutado de verdad** (Windows 11, Node 26, 2026-12-07): todo lo anterior. 35/35 pruebas en verde, 6 de ellas de integración real. Demo completa repetida varias veces, también en frío. Verificación manual de los pasos 1–4 de "Verifícalo tú mismo".
+**Implementado y ejecutado de verdad** (Windows 11, Node 26, 2026-12-07): todo lo anterior, con un nodo bitcoind propio para Bruno. 36/36 pruebas en verde, 7 de ellas de integración real. La API de "Verificar" se probó contra un nodo de Bruno aislado de verdad (no muestra saldos) y tras reconectarlo. Demo completa repetida varias veces, también en frío. Verificación manual de los pasos 1–4 de "Verifícalo tú mismo".
 
 **Pendiente:**
-- Un bitcoind propio para Bruno, conectado por P2P al de Ana, para que la verificación no comparta ni siquiera el nodo.
 - Probar la interfaz web en un navegador real. Su API sí está probada con peticiones HTTP, incluidos los ataques.
 - Revisión independiente por GLM: no hay conexión con GLM desde este entorno (ver `docs/REVISION.md`).
 - Versión: se usa Bitcoin Core 29.5. El script oficial de ord usa Core 30; probar con 30.x.
@@ -130,13 +152,15 @@ Fuera del alcance de esta versión, a propósito: mainnet, Lightning, trading y 
 
 | Síntoma | Qué hacer |
 |---|---|
+| `Cannot obtain a lock on directory … Bitcoin Core is probably already running` | Corregido: `activos:parar` ahora espera a que bitcoind termine de verdad. Si lo ves, espera unos segundos y reintenta. |
+| "El nodo de Bruno va N bloques por detrás" | Su nodo no está recibiendo bloques. `npm run activos:estado` debe mostrar 1 par en el nodo de Bruno; si no, `npm run activos:parar` y vuelve a arrancar. |
 | `Requested wallet does not exist or is not loaded` | Corregido: la herramienta recarga las wallets tras reiniciar el nodo. Si lo ves, actualiza el código. |
 | Error LevelDB sobre `.dbtmp` al arrancar bitcoind | Suele ser el antivirus bloqueando archivos nuevos. Reintenta, o excluye `.data/` del análisis en tiempo real. |
 | `ord server no responde` | Mira `.data/logs/ord-<ana\|bruno>.log`. `npm run activos:parar` y vuelve a lanzar la demo. |
 | `Resultado incierto … "pending"` | Una operación quedó a medias. Consulta el estado real (`npm run activos:estado` o "Verificar" en la UI) antes de reintentar. |
 | `… blocks behind` | El índice va retrasado; la herramienta reintenta sola. |
 | `Origen no permitido` / `Host no permitido` en la UI | Abre la interfaz exactamente en `http://127.0.0.1:8790` (no a través de otro dominio o proxy). |
-| Puerto ocupado (18443/8788/8789/8790) | Otro proceso los usa. Para la UI: `QS_ASSETS_UI_PORT=8791 npm run activos:ui`. |
+| Puerto ocupado (18443/18444/18453/8788/8789/8790) | Otro proceso los usa. Para la UI: `QS_ASSETS_UI_PORT=8791 npm run activos:ui`. |
 
 ## Arquitectura
 

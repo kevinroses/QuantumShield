@@ -12,7 +12,7 @@ import {
   PARTICIPANTS, TOOL_VERSIONS, FEE_RATE, DATA_DIR,
   type Participant,
 } from './config.ts';
-import { assertRegtest, cookiePath, mine, rpc, rpcExact, rpcUrl, sleep, walletRpcExact } from './rpc.ts';
+import { assertRegtest, cookiePath, mine, rpc, rpcExact, rpcOn, rpcUrl, sleep, walletRpcExact } from './rpc.ts';
 import { ordFlags } from './env.ts';
 
 const run = promisify(execFile);
@@ -35,8 +35,9 @@ async function globalArgs(p: Participant): Promise<string[]> {
     '--regtest', '--index-runes',
     `--data-dir=${conf.dataDir}`,
     // misma URL y cookie que la guarda de red: el nodo comprobado es el nodo que firma
-    `--cookie-file=${cookiePath()}`,
-    `--bitcoin-rpc-url=${rpcUrl()}`,
+    // el nodo DEL PARTICIPANTE: la guarda comprueba exactamente el nodo con el que ord firma
+    `--cookie-file=${cookiePath(p)}`,
+    `--bitcoin-rpc-url=${rpcUrl(p)}`,
   ];
 }
 
@@ -55,7 +56,7 @@ async function walletArgs(p: Participant, args: string[]): Promise<string[]> {
 }
 
 async function ordWallet(p: Participant, args: string[], timeoutMs = 180000): Promise<string> {
-  await assertRegtest(); // antes de firmar o mover nada
+  await assertRegtest(p); // su nodo, antes de firmar o mover nada
   for (let attempt = 1; ; attempt++) {
     try {
       const out = await run(TOOL_VERSIONS.ord.exe, await walletArgs(p, args), {
@@ -89,7 +90,7 @@ export function btcToSats(btc: string): bigint {
 // ---------------------------------------------------------------------------
 
 export async function walletCreate(p: Participant): Promise<void> {
-  await assertRegtest();
+  await assertRegtest(p);
   const out = await run(
     TOOL_VERSIONS.ord.exe,
     await walletArgs(p, ['create']),
@@ -98,7 +99,7 @@ export async function walletCreate(p: Participant): Promise<void> {
     // idempotente: si ya existe, nos aseguramos de que esté CARGADA en bitcoind
     // (tras reiniciar el nodo las wallets existen en disco pero no están cargadas)
     if (/already exists|ya existe/i.test(e.stderr ?? e.message)) {
-      await rpc('loadwallet', PARTICIPANTS[p].wallet).catch((err: { code?: number; message: string }) => {
+      await rpcOn(p, 'loadwallet', PARTICIPANTS[p].wallet).catch((err: { code?: number; message: string }) => {
         if (err.code !== -35 && !/already loaded/i.test(err.message)) throw err; // -35: ya cargada
       });
       return { stdout: '' };
@@ -145,9 +146,9 @@ export async function signWithAddress(p: Participant, address: string, text: str
 
 /** Sats gastables de una cartera, consultado directamente a bitcoind (entero). */
 export async function walletSats(p: Participant): Promise<bigint> {
-  await assertRegtest();
+  await assertRegtest(p);
   // importes como texto decimal exacto → sats enteros; nunca coma flotante
-  const r = await walletRpcExact<{ mine?: { trusted?: string } }>(PARTICIPANTS[p].wallet, 'getbalances');
+  const r = await walletRpcExact<{ mine?: { trusted?: string } }>(p, 'getbalances');
   return btcToSats(r.mine?.trusted ?? '0');
 }
 

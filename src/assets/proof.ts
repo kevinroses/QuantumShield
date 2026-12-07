@@ -9,14 +9,15 @@
  *     la salida que conserva el resto; Bruno verifica la firma con `ord verify`, que
  *     es puramente criptográfico (no consulta índice ni nodo).
  *
- * Lo que NO prueba: el índice de Bruno y el de Ana leen hoy el mismo bitcoind
- * (ver docs/ACTIVOS-RUNES.md → Confianza).
+ * Todo sale de la infraestructura de Bruno: su bitcoind (que recibe los
+ * bloques por P2P y los valida él mismo), su índice ord y su wallet. Lo único
+ * que aporta Ana es una firma sobre un reto que ella no elige.
  */
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { promisify } from 'node:util';
 import { PARTICIPANTS, TOOL_VERSIONS } from './config.ts';
-import { assertRegtest, rpcExact, walletRpc } from './rpc.ts';
+import { assertRegtest, rpcExactOn, sleep, waitForNodesInSync, walletRpc } from './rpc.ts';
 import { btcToSats, signWithAddress } from './runes.ts';
 
 const run = promisify(execFile);
@@ -54,6 +55,18 @@ async function brunoIndexOutput(txid: string, vout: number) {
   return (await res.json()) as { runes?: Record<string, { amount: number | string }>; spent?: boolean };
 }
 
+async function waitForBrunoIndex(height: number, timeoutMs = 60000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${PARTICIPANTS.bruno.serverPort}/blockheight`, { signal: AbortSignal.timeout(2000) }); // altura, no recuento (/blockcount = altura + 1)
+      if (res.ok && Number(await res.text()) >= height) return;
+    } catch { /* índice no disponible todavía */ }
+    if (Date.now() > deadline) throw new Error(`El índice de Bruno va retrasado respecto a su nodo (altura ${height}). Espera unos segundos y vuelve a verificar.`);
+    await sleep(300);
+  }
+}
+
 /** Verificación BIP-322 local: sólo criptografía, sin índice ni nodo. */
 export async function verifyBip322(address: string, text: string, witness: string): Promise<boolean> {
   try {
@@ -64,10 +77,19 @@ export async function verifyBip322(address: string, text: string, witness: strin
   }
 }
 
-export async function proveFromReceiver(rune: string, txid: string, expectBruno: bigint, expectAna: bigint): Promise<ReceiverProof> {
-  await assertRegtest();
+export async function proveFromReceiver(
+  rune: string,
+  txid: string,
+  expectBruno: bigint,
+  expectAna: bigint,
+  opts: { syncTimeoutMs?: number } = {},
+): Promise<ReceiverProof> {
+  await assertRegtest('bruno');
   const problems: string[] = [];
-  const tx = await rpcExact<RawTx>('getrawtransaction', txid, true);
+  // Bruno espera a que SU nodo valide el bloque y SU índice alcance a su nodo
+  const brunoChain = await waitForNodesInSync(opts.syncTimeoutMs);
+  await waitForBrunoIndex(brunoChain.blocks);
+  const tx = await rpcExactOn<RawTx>('bruno', 'getrawtransaction', txid, true);
   const confirmations = Number(tx.confirmations ?? '0');
   if (confirmations < 1) problems.push('La transferencia aún no está confirmada en Bitcoin.');
 
@@ -93,7 +115,7 @@ export async function proveFromReceiver(rune: string, txid: string, expectBruno:
 
   let owned = false;
   if (brunoOut?.address) {
-    const info = await walletRpc<{ ismine: boolean }>(PARTICIPANTS.bruno.wallet, 'getaddressinfo', brunoOut.address);
+    const info = await walletRpc<{ ismine: boolean }>('bruno', 'getaddressinfo', brunoOut.address);
     owned = info.ismine === true;
     if (!owned) problems.push('La salida con las unidades de Bruno no pertenece a la wallet de Bruno.');
   }

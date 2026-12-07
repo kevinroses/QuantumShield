@@ -63,9 +63,10 @@ export async function runDemo(): Promise<DemoReport> {
 
   // 1) entorno: bitcoind regtest + dos índices ord independientes
   const status = await environmentStatus();
-  log(`${C.dim}Entorno — bitcoind: ${status.bitcoin}, ord(ana): ${status.ordAna}, ord(bruno): ${status.ordBruno}${C.reset}`);
+  log(`${C.dim}Entorno — nodo Ana: ${status.bitcoin}, nodo Bruno: ${status.bitcoinBruno}, ord Ana: ${status.ordAna}, ord Bruno: ${status.ordBruno}${C.reset}`);
   const env = await ensureEnvironment();
-  if (env.bitcoinStarted) log(`${C.green}✓ bitcoind arrancado (regtest)${C.reset}`);
+  if (env.bitcoinStarted) log(`${C.green}✓ nodo bitcoind de Ana arrancado (regtest)${C.reset}`);
+  if (env.brunoNodeStarted) log(`${C.green}✓ nodo bitcoind de Bruno arrancado (propio, conectado sólo a Ana por P2P)${C.reset}`);
   if (env.ordAnaStarted) log(`${C.green}✓ servidor ord de Ana arrancado (índice independiente)${C.reset}`);
   if (env.ordBrunoStarted) log(`${C.green}✓ servidor ord de Bruno arrancado (índice independiente)${C.reset}`);
   log(`${C.dim}Altura de cadena: ${env.blocks} bloques${C.reset}\n`);

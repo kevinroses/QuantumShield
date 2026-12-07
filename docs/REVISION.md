@@ -17,10 +17,14 @@
 | 5 | **Arranque en frío roto:** tras reiniciar bitcoind, las wallets existen pero no están cargadas (`-18`) | Reproducido: con todo parado, la prueba fallaba en 2–3 s | `walletCreate` carga la wallet si ya existe. Nueva prueba de integración de arranque en frío |
 | 6 | El ejemplo "real" del documento original (`DEMOFDAPOHUCFS`) | Consultado en el índice: existe (bloque 336, el txid coincide) | Se conserva la conclusión; la doc ahora muestra una ejecución más reciente con la prueba del receptor |
 | 7 | Con `rpcExact` los enteros (vout, confirmaciones) también llegaban como texto | Inspección del informe JSON | Conversión explícita con `Number()` |
+| 8 | **Bruno compartía el nodo bitcoind de Ana** (sólo el índice era suyo) | Línea de comandos de los procesos | Nodo propio para Bruno (`-connect` sólo a Ana, sin puertos entrantes), con su wallet y su índice. Comprobado desde fuera: procesos, puertos, wallets y pares por nodo |
+| 9 | El P2P del nodo de Ana escuchaba en `0.0.0.0` y `::` (visible desde la red local) | `Get-NetTCPConnection` | Todo ligado a `127.0.0.1` |
+| 10 | **Error por uno en la sincronización:** `/blockcount` de ord es altura **+ 1**, así que "índice al día" se daba por bueno con un bloque de retraso, justo el de la transferencia | Comparación directa: nodo 593, `/blockcount` 594, `/blockheight` 593 | Se usa `/blockheight`. Lo destapó la prueba de nodo aislado |
+| 11 | `activos:parar` volvía antes de que bitcoind terminara: un arranque inmediato chocaba con el bloqueo del datadir | Reproducido con la prueba de arranque en frío (dos nodos) | La parada espera a que el proceso termine |
+| 12 | "Verificar" podía responder "no ve el activo" con un nodo o índice retrasado | Prueba real: nodo de Bruno aislado y 2 bloques minados | La API comprueba antes las alturas de los dos nodos y los dos índices; si algo va por detrás, explica qué falta y no muestra saldos |
 
 ## Limitaciones conocidas que siguen abiertas
 
-- Un único bitcoind para los dos índices (ver `ACTIVOS-RUNES.md` → Modelo de confianza).
 - La interfaz no se ha probado en un navegador real; su API sí.
 - Bitcoin Core 29.5 frente a la 30.x que usa el script oficial de ord.
 
@@ -35,10 +39,10 @@ Eres revisor independiente. No escribas código: cuestiona y busca fallos.
 
 **Decisión:** Runes con ord 0.29.1 + Bitcoin Core 29.5 en Windows. Se descartaron BRC-20 (el saldo depende de indexadores externos) y Taproot Assets (lnd + tapd + courier por participante).
 
-**Evidencia:** 35/35 pruebas, 6 de integración real (incluidas red equivocada con un nodo signet real y arranque en frío). Prueba del receptor: índice ord de Bruno por salida, `ismine` en su wallet, y un reto BIP-322 aleatorio que firma Ana y Bruno verifica con `ord verify`.
+**Evidencia:** 36/36 pruebas, 7 de integración real (incluidas red equivocada con un nodo signet real, arranque en frío y nodo de Bruno aislado). Prueba del receptor: índice ord de Bruno por salida, `ismine` en su wallet, y un reto BIP-322 aleatorio que firma Ana y Bruno verifica con `ord verify`.
 
 **Dudas concretas:**
-1. Los dos índices ord leen el mismo bitcoind. ¿Qué ataque o fallo concreto permite esto que no permitiría un nodo por participante?
+1. Bruno tiene su propio bitcoind conectado sólo al de Ana (`-connect`). ¿Qué puede hacer un nodo de Ana malicioso, aparte de negarle bloques?
 2. Idempotencia: si `ord wallet send` difunde la transacción y el proceso muere antes de registrar el txid, la operación queda `pending` y se bloquea el reintento. ¿Basta, o hay que firmar sin difundir (`--dry-run` + `walletprocesspsbt`) y guardar el txid antes de difundir?
 3. ¿Qué entrada (cenotafio, puntero, dust, reorg en regtest) haría que la prueba del receptor diga "ok" cuando no lo es?
 

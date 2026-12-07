@@ -95,3 +95,27 @@ test('integración: arranque en frío — con todo parado, la demo levanta el en
   assert.equal(report.receiverProof.ok, true);
   assert.equal(report.brunoBalance, '125');
 });
+
+test('integración: nodo de Bruno aislado → la prueba falla con claridad; al reconectar, se recupera sola', opts, async () => {
+  const { runDemo } = await import('../src/assets/demo.ts');
+  const { sendRunes, walletReceive } = await import('../src/assets/runes.ts');
+  const { proveFromReceiver } = await import('../src/assets/proof.ts');
+  const { rpcOn, mine } = await import('../src/assets/rpc.ts');
+  const { rune } = await runDemo(); // runa nueva: Ana tiene una única salida con 875
+  const brunoAddress = await walletReceive('bruno');
+  await rpcOn('bruno', 'setnetworkactive', false); // Bruno deja de ver la red
+  try {
+    const txid = await sendRunes('ana', rune, 1n, brunoAddress);
+    await mine(1, await walletReceive('ana'));
+    // el nodo de Bruno no conoce la transacción: no hay forma de que "vea" un saldo inventado
+    await assert.rejects(rpcOn('bruno', 'getrawtransaction', txid, true));
+    await assert.rejects(proveFromReceiver(rune, txid, 1n, 874n, { syncTimeoutMs: 3000 }), /no alcanza al de Ana/);
+    // reconexión: Bruno valida los bloques que le faltaban y la prueba sale bien
+    await rpcOn('bruno', 'setnetworkactive', true);
+    const proof = await proveFromReceiver(rune, txid, 1n, 874n);
+    assert.deepEqual(proof.problems, []);
+    assert.equal(proof.ok, true);
+  } finally {
+    await rpcOn('bruno', 'setnetworkactive', true).catch(() => {});
+  }
+});

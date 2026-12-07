@@ -33,10 +33,13 @@ async function main(): Promise<void> {
       const s = await environmentStatus();
       const { toolsStatus } = await import('./tools.ts');
       const t = await toolsStatus();
-      console.log(`bitcoind:      ${s.bitcoin}${s.chain ? ` (${s.chain}, ${s.blocks} bloques)` : ''}`);
-      console.log(`ord (ana):     ${s.ordAna}`);
-      console.log(`ord (bruno):   ${s.ordBruno}`);
-      console.log(`binarios:      bitcoin=${t.bitcoin ? '✓' : '✗'} ord=${t.ord ? '✓' : '✗'}${!t.bitcoin || !t.ord ? ` → ${C.bold}npm run activos:tools${C.reset}` : ''}`);
+      console.log(`bitcoind Ana:   ${s.bitcoin}${s.chain ? ` (${s.chain}, ${s.blocks} bloques)` : ''}`);
+      console.log(`bitcoind Bruno: ${s.bitcoinBruno}${s.brunoBlocks !== null ? ` (${s.brunoBlocks} bloques, ${s.brunoPeers} par${s.brunoPeers === 1 ? '' : 'es'}${s.brunoPeers === 0 ? ` ${C.yellow}— sin conexión con Ana${C.reset}` : ''})` : ''}`);
+      if (s.blocks !== null && s.brunoBlocks !== null && s.brunoBlocks < s.blocks)
+        console.log(`${C.yellow}El nodo de Bruno va ${s.blocks - s.brunoBlocks} bloques por detrás; se pondrá al día solo si está conectado.${C.reset}`);
+      console.log(`ord Ana:        ${s.ordAna}`);
+      console.log(`ord Bruno:      ${s.ordBruno}`);
+      console.log(`binarios:       bitcoin=${t.bitcoin ? '✓' : '✗'} ord=${t.ord ? '✓' : '✗'}${!t.bitcoin || !t.ord ? ` → ${C.bold}npm run activos:tools${C.reset}` : ''}`);
       if (s.bitcoin === 'stopped') console.log(`\nArranque: ${C.bold}npm run activos:demo${C.reset}`);
       break;
     }

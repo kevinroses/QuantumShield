@@ -9,7 +9,7 @@ import { dirname, join, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomInt } from 'node:crypto';
 import { DEMO, FEE_RATE } from './config.ts';
-import { ensureEnvironment, environmentStatus, stopEnvironment } from './env.ts';
+import { ensureEnvironment, environmentStatus, stopEnvironment, syncReport } from './env.ts';
 import { journalRun, operationKey } from './journal.ts';
 import {
   etchRune, sendRunes, txConfirmations, txFeeSats, walletRuneBalances,
@@ -189,12 +189,11 @@ const routes: Route[] = [
       const url = new URL(req.url!, 'http://127.0.0.1');
       const rune = url.searchParams.get('rune');
       if (!runeNameOk(rune)) throw new Error('parámetro rune requerido');
-      const status = await environmentStatus();
-      if (status.bitcoin !== 'running') {
-        json(res, 200, {
-          estado: 'sin-nodo',
-          detalle: 'bitcoind está parado. Arranca el entorno con la demo o emitir, y vuelve a verificar.',
-        });
+      // No se informa ningún saldo si algún nodo o índice va por detrás:
+      // "todavía no lo sé" nunca se muestra como cero ni como "no lo tiene".
+      const sync = await syncReport();
+      if (sync.problem) {
+        json(res, 200, { estado: sync.ana === null || sync.bruno === null ? 'sin-nodo' : 'indice-retrasado', detalle: sync.problem, alturas: sync });
         return;
       }
       try {
@@ -205,7 +204,8 @@ const routes: Route[] = [
           ana: ana.has(rune) ? String(ana.get(rune)) : null,
           bruno: bruno.has(rune) ? String(bruno.get(rune)) : null,
           fuenteAna: 'índice ord de Ana (puerto 8788)',
-          fuenteBruno: 'índice ord de Bruno, independiente (puerto 8789)',
+          fuenteBruno: 'índice ord de Bruno sobre SU propio nodo bitcoind (puertos 8789 / 18453)',
+          altura: sync.bruno,
         });
       } catch (e) {
         json(res, 200, {

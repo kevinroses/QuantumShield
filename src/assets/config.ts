@@ -33,19 +33,34 @@ export const TOOL_VERSIONS = {
   },
 } as const;
 
-/** bitcoind en regtest: RPC estándar 18443, cookie en el datadir propio. */
+/** Nodo de Ana en regtest: RPC estándar 18443, cookie en su datadir. */
 export const RPC_PORT = 18443;
 export const RPC_URL = `http://127.0.0.1:${RPC_PORT}`;
 export const COOKIE_FILE = join(BITCOIN_DIR, 'regtest', '.cookie');
 
 /**
- * Dos servidores ord con índices INDEPENDIENTES sobre la misma cadena regtest:
- * Ana (emisora) y Bruno (receptor). La verificación de Bruno no reutiliza el
- * índice ni la respuesta de Ana.
+ * Cada participante tiene SU PROPIO nodo bitcoind y SU PROPIO índice ord:
+ *  - Ana (emisora): nodo que mina y firma; P2P sólo en 127.0.0.1.
+ *  - Bruno (receptor): nodo independiente conectado únicamente al de Ana por
+ *    P2P. Recibe los bloques y los VALIDA él mismo; su wallet y su índice viven
+ *    en su nodo. La verificación de Bruno no reutiliza nada de Ana.
+ *
+ * El índice de Bruno usa un directorio nuevo (ord-bruno-nodo): el antiguo
+ * (ord-bruno, construido sobre el nodo de Ana) se conserva intacto.
  */
 export const PARTICIPANTS = {
-  ana: { wallet: 'ana', serverPort: 8788, dataDir: join(DATA_DIR, 'ord-ana') },
-  bruno: { wallet: 'bruno', serverPort: 8789, dataDir: join(DATA_DIR, 'ord-bruno') },
+  ana: {
+    wallet: 'ana',
+    serverPort: 8788,
+    dataDir: join(DATA_DIR, 'ord-ana'),
+    node: { dir: BITCOIN_DIR, rpcPort: RPC_PORT, p2pPort: 18444 },
+  },
+  bruno: {
+    wallet: 'bruno',
+    serverPort: 8789,
+    dataDir: join(DATA_DIR, 'ord-bruno-nodo'),
+    node: { dir: join(DATA_DIR, 'bitcoin-bruno'), rpcPort: 18453, p2pPort: 18454 },
+  },
 } as const;
 
 export type Participant = keyof typeof PARTICIPANTS;
