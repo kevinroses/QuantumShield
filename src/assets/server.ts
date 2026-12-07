@@ -5,7 +5,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { dirname, join, extname } from 'node:path';
+import { dirname, join, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomInt } from 'node:crypto';
 import { DEMO, FEE_RATE } from './config.ts';
@@ -19,7 +19,7 @@ import { mine } from './rpc.ts';
 import { toolsStatus } from './tools.ts';
 
 const UI_DIR = join(dirname(fileURLToPath(import.meta.url)), 'ui');
-const PORT = 8790;
+const PORT = Number(process.env.QS_ASSETS_UI_PORT ?? 8790);
 
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -236,9 +236,29 @@ const routes: Route[] = [
   },
 ];
 
+const ALLOWED_HOSTS = new Set([`127.0.0.1:${PORT}`, `localhost:${PORT}`]);
+const ALLOWED_ORIGINS = new Set([`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`]);
+
+/**
+ * Defensa contra CSRF y DNS rebinding: una web cualquiera abierta en el
+ * navegador no debe poder emitir, enviar ni parar nada en este backend.
+ *  - Host debe ser 127.0.0.1/localhost en nuestro puerto (anti DNS rebinding).
+ *  - Peticiones que cambian estado: Origin propio obligatorio y cuerpo JSON
+ *    (fuerza preflight CORS, que este servidor nunca autoriza).
+ */
+export function requestAllowed(method: string, headers: Record<string, string | string[] | undefined>): string | null {
+  if (!ALLOWED_HOSTS.has(String(headers.host ?? ''))) return 'Host no permitido';
+  if (method === 'GET' || method === 'HEAD') return null;
+  if (!ALLOWED_ORIGINS.has(String(headers.origin ?? ''))) return 'Origen no permitido';
+  if (!String(headers['content-type'] ?? '').toLowerCase().startsWith('application/json')) return 'Se requiere Content-Type: application/json';
+  return null;
+}
+
 export async function startUi(): Promise<void> {
   const server = createServer(async (req, res) => {
     try {
+      const denied = requestAllowed(req.method ?? 'GET', req.headers);
+      if (denied) return void json(res, 403, { error: denied });
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
       const route = routes.find((r) => r.method === req.method && r.path === url.pathname);
       if (route) return void (await route.handler(req, res));
@@ -246,7 +266,9 @@ export async function startUi(): Promise<void> {
       if (req.method === 'GET' && !url.pathname.includes('..')) {
         const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
         try {
-          const body = await readFile(join(UI_DIR, file));
+          const full = resolve(UI_DIR, file);
+          if (!full.startsWith(resolve(UI_DIR) + sep)) throw new Error('fuera de la carpeta de la interfaz');
+          const body = await readFile(full);
           res.writeHead(200, {
             'content-type': MIME[extname(file)] ?? 'application/octet-stream',
             'cache-control': 'no-store',

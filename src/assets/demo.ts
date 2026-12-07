@@ -21,6 +21,7 @@ import {
 } from './runes.ts';
 import { mine } from './rpc.ts';
 import { toolsStatus } from './tools.ts';
+import { proveFromReceiver, type ReceiverProof } from './proof.ts';
 
 const C = { red: '\x1b[31m', green: '\x1b[32m', yellow: '\x1b[33m', bold: '\x1b[1m', dim: '\x1b[2m', reset: '\x1b[0m' };
 const log = (s = '') => console.log(s);
@@ -45,6 +46,8 @@ export interface DemoReport {
   anaBalance: string; // según el índice de Ana
   brunoBalance: string; // según el índice INDEPENDIENTE de Bruno
   brunoAddress: string;
+  /** Prueba hecha desde el lado de Bruno: su índice, su wallet y un reto BIP-322 firmado por Ana. */
+  receiverProof: ReceiverProof;
 }
 
 export async function runDemo(): Promise<DemoReport> {
@@ -118,12 +121,15 @@ export async function runDemo(): Promise<DemoReport> {
   const brunoBalance = await waitForRuneBalance('bruno', etch.result.rune, DEMO.sendAmount);
   log(`${C.green}✓ Bruno controla ${brunoBalance} unidades según SU índice${C.reset}`);
 
-  log(`\n${C.bold}[4/4] Saldo de Ana según su propio índice${C.reset}`);
-  const anaBalances = await walletRuneBalances('ana');
-  const anaBalance = anaBalances.get(etch.result.rune);
-  log(`${anaBalance === DEMO.supply - DEMO.sendAmount
-    ? `${C.green}✓ Ana conserva ${anaBalance} unidades`
-    : `${C.red}✗ Ana tiene ${anaBalance}, esperaba ${DEMO.supply - DEMO.sendAmount}`}${C.reset}`);
+  log(`\n${C.bold}[4/4] Prueba desde el lado de Bruno: él controla ${DEMO.sendAmount} y Ana conserva ${DEMO.supply - DEMO.sendAmount}${C.reset}`);
+  const proof = await proveFromReceiver(etch.result.rune, send.result, DEMO.sendAmount, DEMO.supply - DEMO.sendAmount);
+  for (const o of proof.outputs)
+    log(`${C.dim}  salida ${o.vout}: ${o.runeUnits.padStart(4)} unidades · ${o.sats.padStart(10)} sats · ${o.address ?? '(OP_RETURN: instrucciones del protocolo)'}${o.address && o.spent ? ' · GASTADA' : ''}${C.reset}`);
+  log(`${proof.bruno.ownedByBrunoWallet ? `${C.green}✓` : `${C.red}✗`} la salida ${proof.bruno.vout} (${proof.bruno.units} unidades) pertenece a la wallet de Bruno${C.reset}`);
+  log(`${proof.ana.signatureValid ? `${C.green}✓` : `${C.red}✗`} Ana firmó el reto aleatorio de Bruno con la dirección de la salida ${proof.ana.vout} (${proof.ana.units} unidades); Bruno verificó la firma BIP-322 sin consultar ningún índice${C.reset}`);
+  for (const p of proof.problems) log(`${C.red}✗ ${p}${C.reset}`);
+  // El saldo de cartera de Ana según SU índice se informa, pero no es la prueba.
+  const anaBalance = (await walletRuneBalances('ana')).get(etch.result.rune);
 
   // 7) informe de evidencia
   const report: DemoReport = {
@@ -138,6 +144,7 @@ export async function runDemo(): Promise<DemoReport> {
     anaBalance: String(anaBalance),
     brunoBalance: String(brunoBalance),
     brunoAddress,
+    receiverProof: proof,
   };
   await mkdir(DATA_DIR, { recursive: true });
   await writeFile(join(DATA_DIR, 'last-demo.json'), JSON.stringify(report, null, 2) + '\n');
@@ -147,10 +154,11 @@ export async function runDemo(): Promise<DemoReport> {
   log(`  red:          regtest (comprobada contra el nodo real antes de cada operación)`);
   log(`  grabación:    ${report.etch.txids.join(', ')}`);
   log(`  transferencia ${report.send.txid} (${report.send.confirmations} confirmaciones, ${report.send.feeSats} sats de comisión)`);
-  log(`  Ana (índice de Ana):     ${report.anaBalance} unidades`);
   log(`  Bruno (índice de Bruno): ${report.brunoBalance} unidades`);
+  log(`  Ana, probado por Bruno:  ${proof.ana.units} unidades en la salida ${proof.ana.vout} · firma BIP-322 ${proof.ana.signatureValid ? 'válida' : 'INVÁLIDA'}`);
+  log(`  Ana (su propio índice):  ${report.anaBalance} unidades (informativo)`);
   log(`\n${C.dim}Informe completo: ${join('.data', 'last-demo.json')}${C.reset}`);
-  if (report.anaBalance !== String(DEMO.supply - DEMO.sendAmount) || report.brunoBalance !== String(DEMO.sendAmount)) {
+  if (!proof.ok || report.anaBalance !== String(DEMO.supply - DEMO.sendAmount) || report.brunoBalance !== String(DEMO.sendAmount)) {
     throw new Error('La verificación final no coincide con lo esperado (125 / 875).');
   }
   return report;

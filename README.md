@@ -12,7 +12,7 @@ Una computadora cuántica suficientemente grande podría usar el algoritmo de Sh
 | 🐤 **Canario cuántico** | Alerta temprana pública basada en direcciones con clave expuesta y rangos de clave pequeños, que caerían antes que cualquier billetera real. Nadie las controla y cualquiera puede verificarlas. |
 | 📜 **Compromiso de Rescate Cuántico** | Vincula hoy tu dirección con una llave poscuántica del NIST (ML-DSA / SLH-DSA) y sella esa prueba en la blockchain de Bitcoin con OpenTimestamps. Tus BTC no se mueven. |
 | ✅ **Verificador** | Comprueba localmente cualquier compromiso. |
-| 🎟️ **Activos de prueba (Runes)** | En regtest y sin BTC real: emite un activo sobre Bitcoin, envíalo y verifica qué recibió el destinatario con índices independientes. [Detalles](docs/ACTIVOS-RUNES.md). |
+| 🎟️ **Activos de prueba (Runes)** | En regtest y sin BTC real: emite un activo sobre Bitcoin, envíalo, y el destinatario demuestra desde su lado qué recibió (su índice, su wallet y un reto firmado BIP-322). [Detalles](docs/ACTIVOS-RUNES.md) · [Revisión](docs/REVISION.md). |
 
 🌐 **Web:** https://kevinroses.github.io/QuantumShield/
 

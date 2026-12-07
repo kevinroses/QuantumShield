@@ -83,6 +83,14 @@ test('journal: claves deterministas — mismos parámetros, misma clave; distint
 // Cantidades: enteros, sin coma flotante
 // ---------------------------------------------------------------------------
 
+test('importes pequeños: String(float) produce notación exponencial; el texto exacto del nodo no', () => {
+  // regresión: antes se hacía btcToSats(String(valor)) y 0.0000001 BTC (10 sats) se volvía "1e-7"
+  assert.equal(String(0.0000001), '1e-7');
+  assert.throws(() => btcToSats(String(0.0000001)));
+  const exacto = JSON.parse('{"v":0.00000010}', (_k, v, c?: { source?: string }) => (typeof v === 'number' && c?.source ? c.source : v)) as { v: string };
+  assert.equal(btcToSats(exacto.v), 10n);
+});
+
 test('btcToSats: conversión exacta por cadenas (sin errores de float)', () => {
   assert.equal(btcToSats('0'), 0n);
   assert.equal(btcToSats('1'), 100000000n);
@@ -170,4 +178,15 @@ test('guarda de red [MOCK]: un nodo regtest pasa la guarda', async () => {
     delete process.env.QS_ASSETS_COOKIE_FILE;
     await rm(dir, { recursive: true, force: true });
   });
+});
+
+test('servidor local: bloquea CSRF y DNS rebinding', async () => {
+  const { requestAllowed } = await import('../src/assets/server.ts');
+  const ok = { host: '127.0.0.1:8790', origin: 'http://127.0.0.1:8790', 'content-type': 'application/json' };
+  assert.equal(requestAllowed('POST', ok), null);
+  assert.equal(requestAllowed('GET', { host: 'localhost:8790' }), null);
+  assert.match(requestAllowed('GET', { host: 'evil.example:8790' })!, /Host/); // DNS rebinding
+  assert.match(requestAllowed('POST', { ...ok, origin: 'https://evil.example' })!, /Origen/);
+  assert.match(requestAllowed('POST', { ...ok, origin: undefined })!, /Origen/);
+  assert.match(requestAllowed('POST', { ...ok, 'content-type': 'text/plain' })!, /json/i); // petición "simple" sin preflight
 });

@@ -11,8 +11,9 @@ import { EXPECTED_CHAIN, BITCOIN_DIR, RPC_PORT } from './config.ts';
  * apuntar el cliente a un nodo (o stub) distinto. Se leen en cada llamada y en
  * producción no se definen.
  */
-const rpcUrl = () => process.env.QS_ASSETS_RPC_URL ?? `http://127.0.0.1:${RPC_PORT}`;
-const cookiePath = () => process.env.QS_ASSETS_COOKIE_FILE ?? join(BITCOIN_DIR, 'regtest', '.cookie');
+/** URL y cookie efectivas: ÚNICA fuente para la guarda de red Y para ord (que firma). */
+export const rpcUrl = () => process.env.QS_ASSETS_RPC_URL ?? `http://127.0.0.1:${RPC_PORT}`;
+export const cookiePath = () => process.env.QS_ASSETS_COOKIE_FILE ?? join(BITCOIN_DIR, 'regtest', '.cookie');
 
 export interface BlockchainInfo {
   chain: string;
@@ -46,9 +47,32 @@ async function readCookie(): Promise<string> {
 let rpcId = 0;
 
 export async function rpc<T = unknown>(method: string, ...params: unknown[]): Promise<T> {
+  return rpcAt<T>(rpcUrl(), method, params);
+}
+
+/**
+ * Igual que rpc(), pero los números JSON llegan como su TEXTO decimal exacto
+ * (p. ej. "0.00000273"), nunca como coma flotante. Usar para importes en BTC.
+ */
+export async function rpcExact<T = unknown>(method: string, ...params: unknown[]): Promise<T> {
+  return rpcAt<T>(rpcUrl(), method, params, true);
+}
+
+/** RPC dirigida a una wallet concreta de Bitcoin Core (/wallet/<nombre>). */
+export async function walletRpc<T = unknown>(wallet: string, method: string, ...params: unknown[]): Promise<T> {
+  return rpcAt<T>(walletUrl(wallet), method, params);
+}
+
+export async function walletRpcExact<T = unknown>(wallet: string, method: string, ...params: unknown[]): Promise<T> {
+  return rpcAt<T>(walletUrl(wallet), method, params, true);
+}
+
+const walletUrl = (wallet: string) => `${rpcUrl().replace(/\/$/, '')}/wallet/${encodeURIComponent(wallet)}`;
+
+async function rpcAt<T>(url: string, method: string, params: unknown[], exact = false): Promise<T> {
   // la cookie ya tiene la forma "usuario:contraseña" (__cookie__:hash)
   const cookie = await readCookie();
-  const res = await fetch(rpcUrl(), {
+  const res = await fetch(url, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
@@ -56,7 +80,10 @@ export async function rpc<T = unknown>(method: string, ...params: unknown[]): Pr
     },
     body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }),
   });
-  const body = (await res.json()) as { result?: T; error?: { code: number; message: string } };
+  const text = await res.text();
+  const body = (exact
+    ? JSON.parse(text, (_k, v, ctx?: { source?: string }) => (typeof v === 'number' && ctx?.source ? ctx.source : v))
+    : JSON.parse(text)) as { result?: T; error?: { code: number; message: string } };
   if (body.error) throw new RpcError(body.error.code, method, body.error.message);
   return body.result as T;
 }

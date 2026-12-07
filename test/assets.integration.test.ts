@@ -22,6 +22,12 @@ test('integración: demo completa 1000 → 125 + 875, verificada por el índice 
   assert.match(report.send.txid, /^[0-9a-f]{64}$/);
   assert.ok(report.etch.txids.length >= 1, 'debe haber evidencia de la grabación');
   assert.ok(Number(report.send.feeSats) > 0, 'la comisión debe ser real y > 0');
+  // prueba desde el lado receptor (no reutiliza el índice ni la respuesta de Ana)
+  const p = report.receiverProof;
+  assert.deepEqual(p.problems, []);
+  assert.equal(p.bruno.ownedByBrunoWallet, true, 'la salida con 125 debe ser de la wallet de Bruno');
+  assert.equal(p.ana.signatureValid, true, 'Ana debe probar control de la salida con 875 (BIP-322)');
+  assert.equal(p.totalUnitsInTx, '1000');
 });
 
 test('integración: envío con saldo insuficiente falla con error claro', opts, async () => {
@@ -77,4 +83,15 @@ test('integración: una segunda demo no altera los activos de la primera', opts,
   const saldoDespues = (await walletRuneBalances('bruno')).get(primera.rune);
   assert.equal(saldoAntes, saldoDespues, 'los activos de la primera ejecución quedan intactos');
   assert.equal(saldoDespues, 125n);
+});
+
+test('integración: arranque en frío — con todo parado, la demo levanta el entorno y recarga las wallets', opts, async () => {
+  // regresión: tras reiniciar bitcoind las wallets existían en disco pero no estaban cargadas
+  const { stopEnvironment, environmentStatus } = await import('../src/assets/env.ts');
+  await stopEnvironment();
+  for (let i = 0; i < 60 && (await environmentStatus()).bitcoin !== 'stopped'; i++) await new Promise((r) => setTimeout(r, 500));
+  const { runDemo } = await import('../src/assets/demo.ts');
+  const report = await runDemo();
+  assert.equal(report.receiverProof.ok, true);
+  assert.equal(report.brunoBalance, '125');
 });

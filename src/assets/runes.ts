@@ -6,14 +6,13 @@
  */
 import { execFile } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { dirname, join } from 'node:path';
 import {
-  COOKIE_FILE, RPC_URL, PARTICIPANTS, TOOL_VERSIONS, FEE_RATE, DATA_DIR,
+  PARTICIPANTS, TOOL_VERSIONS, FEE_RATE, DATA_DIR,
   type Participant,
 } from './config.ts';
-import { assertRegtest, mine, rpc, sleep } from './rpc.ts';
+import { assertRegtest, cookiePath, mine, rpc, rpcExact, rpcUrl, sleep, walletRpcExact } from './rpc.ts';
 import { ordFlags } from './env.ts';
 
 const run = promisify(execFile);
@@ -35,8 +34,9 @@ async function globalArgs(p: Participant): Promise<string[]> {
   return [
     '--regtest', '--index-runes',
     `--data-dir=${conf.dataDir}`,
-    `--cookie-file=${COOKIE_FILE}`,
-    `--bitcoin-rpc-url=${RPC_URL}`,
+    // misma URL y cookie que la guarda de red: el nodo comprobado es el nodo que firma
+    `--cookie-file=${cookiePath()}`,
+    `--bitcoin-rpc-url=${rpcUrl()}`,
   ];
 }
 
@@ -95,8 +95,14 @@ export async function walletCreate(p: Participant): Promise<void> {
     await walletArgs(p, ['create']),
     { timeout: 60000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
   ).catch(async (e: { stderr?: string; message: string }) => {
-    // idempotente: si ya existe, seguimos
-    if (/already exists|ya existe/i.test(e.stderr ?? e.message)) return { stdout: '' };
+    // idempotente: si ya existe, nos aseguramos de que esté CARGADA en bitcoind
+    // (tras reiniciar el nodo las wallets existen en disco pero no están cargadas)
+    if (/already exists|ya existe/i.test(e.stderr ?? e.message)) {
+      await rpc('loadwallet', PARTICIPANTS[p].wallet).catch((err: { code?: number; message: string }) => {
+        if (err.code !== -35 && !/already loaded/i.test(err.message)) throw err; // -35: ya cargada
+      });
+      return { stdout: '' };
+    }
     throw new OrdError(e.stderr ?? e.message, '');
   });
   // ojo: la salida contiene la semilla mnemónica de la cartera regtest; NO se
@@ -129,27 +135,20 @@ export async function walletRuneBalances(p: Participant): Promise<Map<string, bi
   return map;
 }
 
+/** Firma BIP-322 de un texto con la clave de una dirección de la cartera (ord wallet sign). */
+export async function signWithAddress(p: Participant, address: string, text: string): Promise<string> {
+  const stdout = await ordWallet(p, ['sign', '--signer', address, '--text', text]);
+  const json = JSON.parse(stdout) as { witness?: string };
+  if (!json.witness) throw new Error(`ord no devolvió firma: ${stdout}`);
+  return json.witness;
+}
+
 /** Sats gastables de una cartera, consultado directamente a bitcoind (entero). */
 export async function walletSats(p: Participant): Promise<bigint> {
   await assertRegtest();
-  const cookie = readFileSync(COOKIE_FILE, 'utf8').trim();
-  const res = await fetch(`${RPC_URL}/wallet/${PARTICIPANTS[p].wallet}`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      authorization: `Basic ${Buffer.from(cookie).toString('base64')}`,
-    },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getbalances', params: [] }),
-  });
-  const body = (await res.json()) as {
-    result?: { mine?: { trusted?: number }; mineable?: { trusted?: number } };
-    error?: unknown;
-  };
-  if (body.error) throw new Error(`getbalances (${p}): ${JSON.stringify(body.error)}`);
-  // bitcoind devuelve BTC como número; convertimos a sats (entero). Para los
-  // importes de esta demo (≤ 2^53 sats) no hay pérdida de precisión.
-  const btc = body.result?.mine?.trusted ?? body.result?.mineable?.trusted ?? 0;
-  return BigInt(Math.round(btc * 1e8));
+  // importes como texto decimal exacto → sats enteros; nunca coma flotante
+  const r = await walletRpcExact<{ mine?: { trusted?: string } }>(PARTICIPANTS[p].wallet, 'getbalances');
+  return btcToSats(r.mine?.trusted ?? '0');
 }
 
 // ---------------------------------------------------------------------------
@@ -296,16 +295,17 @@ export async function waitForRuneBalance(
 
 /** Comisión real de una transacción en sats, sumando prevouts (enteros). */
 export async function txFeeSats(txid: string): Promise<bigint> {
-  interface Vin { txid: string; vout: number }
-  interface Vout { value: number }
-  const tx = await rpc<{ vin: Vin[]; vout: Vout[] }>('getrawtransaction', txid, 1);
+  interface Vin { txid: string; vout: string } // rpcExact: enteros como texto
+  interface Vout { value: string }
+  // rpcExact: los importes llegan como texto decimal exacto (sin pasar por float)
+  const tx = await rpcExact<{ vin: Vin[]; vout: Vout[] }>('getrawtransaction', txid, 1);
   let inputSats = 0n;
   for (const vin of tx.vin) {
-    const prev = await rpc<{ vout: Vout[] }>('getrawtransaction', vin.txid, 1);
-    inputSats += btcToSats(String(prev.vout[vin.vout].value));
+    const prev = await rpcExact<{ vout: Vout[] }>('getrawtransaction', vin.txid, 1);
+    inputSats += btcToSats(prev.vout[Number(vin.vout)]!.value);
   }
   let outputSats = 0n;
-  for (const vout of tx.vout) outputSats += btcToSats(String(vout.value));
+  for (const vout of tx.vout) outputSats += btcToSats(vout.value);
   return inputSats - outputSats;
 }
 
